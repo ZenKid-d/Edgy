@@ -26,6 +26,11 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty] private string _toastMessage = string.Empty;
     [ObservableProperty] private bool _toastVisible;
 
+    // When a SoundCloud track is DRM-protected we can't stream it ourselves,
+    // so we play it through the embedded official SoundCloud web player.
+    [ObservableProperty] private bool _isWebPlayback;
+    [ObservableProperty] private string _webPlaybackUrl = string.Empty;
+
     public event Action<Track>? TrackChanged;
     public event Func<Track?>? NextRequested;
     public event Func<Track?>? PreviousRequested;
@@ -57,6 +62,9 @@ public partial class PlayerViewModel : ObservableObject
             IsBuffering = true;
             IsPlaying = false;
             _player.Stop();
+            // Leaving any previous web-player session.
+            IsWebPlayback = false;
+            WebPlaybackUrl = string.Empty;
 
             string streamUrl;
             if (!string.IsNullOrEmpty(track.StreamUrl))
@@ -94,6 +102,24 @@ public partial class PlayerViewModel : ObservableObject
         {
             IsBuffering = false;
         }
+        catch (DrmProtectedException ex)
+        {
+            // Can't stream it ourselves — hand off to SoundCloud's official
+            // embedded player, which legitimately handles the DRM.
+            _player.Stop();
+            IsPlaying = false;
+            IsBuffering = false;
+            CurrentTrack = track;
+
+            WebPlaybackUrl = string.IsNullOrEmpty(track.SourceUrl)
+                ? $"https://soundcloud.com/tracks/{track.Id}"
+                : track.SourceUrl;
+            IsWebPlayback = true;
+
+            ShowToast(ex.Message);
+            try { await _db.RecordPlayAsync(track); } catch { }
+            TrackChanged?.Invoke(track);
+        }
         catch (Exception ex)
         {
             ShowToast($"Playback failed: {ex.Message}");
@@ -106,8 +132,26 @@ public partial class PlayerViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private void CloseWebPlayback()
+    {
+        IsWebPlayback = false;
+        WebPlaybackUrl = string.Empty;
+    }
+
+    // Raised so the host can drive the hidden SoundCloud web player.
+    // Payloads: "playpause" | "seek:<0..1>" | "volume:<0..1>".
+    public event Action<string>? WebControl;
+    private double _webDurationSec;
+
+    [RelayCommand]
     private async Task PlayPauseAsync()
     {
+        if (IsWebPlayback)
+        {
+            WebControl?.Invoke("playpause");
+            return;
+        }
+
         if (CurrentTrack == null) return;
 
         if (_player.State == PlayerState.Playing)
@@ -126,7 +170,7 @@ public partial class PlayerViewModel : ObservableObject
     [RelayCommand]
     private async Task PreviousAsync()
     {
-        if (_player.CurrentPosition > 3)
+        if (!IsWebPlayback && _player.CurrentPosition > 3)
         {
             _player.Seek(0);
             return;
@@ -138,6 +182,11 @@ public partial class PlayerViewModel : ObservableObject
     [RelayCommand]
     private void Seek(double progress)
     {
+        if (IsWebPlayback)
+        {
+            WebControl?.Invoke($"seek:{progress.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            return;
+        }
         if (_player.Duration <= 0) return;
         _player.Seek(progress * _player.Duration);
     }
@@ -145,13 +194,38 @@ public partial class PlayerViewModel : ObservableObject
     partial void OnVolumeChanged(double value)
     {
         _player.Volume = (float)value;
+        if (IsWebPlayback)
+            WebControl?.Invoke($"volume:{value.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
     }
 
     partial void OnProgressChanged(double value)
     {
-        if (_updatingFromTimer || _player.Duration <= 0) return;
+        if (_updatingFromTimer) return;
+        if (IsWebPlayback)
+        {
+            WebControl?.Invoke($"seek:{value.ToString(System.Globalization.CultureInfo.InvariantCulture)}");
+            return;
+        }
+        if (_player.Duration <= 0) return;
         _player.Seek(value * _player.Duration);
     }
+
+    // Called by the host when the hidden SoundCloud widget reports state.
+    public void UpdateWebState(bool isPlaying, double positionSec, double durationSec)
+    {
+        if (durationSec > 0) _webDurationSec = durationSec;
+        IsPlaying = isPlaying;
+        IsBuffering = false;
+        UpdateTimeDisplay(positionSec, _webDurationSec);
+        if (_webDurationSec > 0)
+        {
+            _updatingFromTimer = true;
+            Progress = Math.Clamp(positionSec / _webDurationSec, 0, 1);
+            _updatingFromTimer = false;
+        }
+    }
+
+    public void WebTrackEnded() => OnTrackEnded();
 
     private void OnPositionChanged(double pos)
     {

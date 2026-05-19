@@ -13,6 +13,7 @@ public partial class App : Application
         YtDlpService.CleanupCache();
 
         var db = new DatabaseService();
+        var library = new LibraryService();
         var ytDlp = new YtDlpService();
         var audio = new AudioPlayerService();
         var thumbnails = new ThumbnailService();
@@ -21,8 +22,9 @@ public partial class App : Application
         var searchVM = new SearchViewModel(ytDlp, db);
         var playerVM = new PlayerViewModel(audio, ytDlp, db);
         var queueVM = new QueueViewModel();
+        var libraryVM = new LibraryViewModel(library);
 
-        var mainVM = new MainViewModel(searchVM, playerVM, queueVM, db, thumbnails, colorService);
+        var mainVM = new MainViewModel(searchVM, playerVM, queueVM, libraryVM, db, thumbnails, colorService);
 
         var window = new MainWindow { DataContext = mainVM };
         window.Show();

@@ -1,8 +1,11 @@
 ﻿using System.Collections.Generic;
+using System.ComponentModel;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using Microsoft.Web.WebView2.Core;
 using Edgy.Models;
 using Edgy.ViewModels;
 
@@ -14,6 +17,154 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        _ = InitWebPlayerAsync();
+    }
+
+    private bool _webReady;
+    private static readonly string _webDir =
+        System.IO.Path.Combine(System.IO.Path.GetTempPath(), "Edgy", "web");
+
+    private async Task InitWebPlayerAsync()
+    {
+        try
+        {
+            // Allow the SoundCloud widget to start playing without a click.
+            var env = await CoreWebView2Environment.CreateAsync(null, null,
+                new CoreWebView2EnvironmentOptions("--autoplay-policy=no-user-gesture-required"));
+            await WebPlayer.EnsureCoreWebView2Async(env);
+            WebPlayer.CoreWebView2.Settings.AreDevToolsEnabled = false;
+            WebPlayer.CoreWebView2.Settings.IsStatusBarEnabled = false;
+            WebPlayer.CoreWebView2.WebMessageReceived += OnWebMessage;
+
+            // Serve the host page from a real https:// origin (a virtual host
+            // mapped to a temp folder). SoundCloud's widget + autoplay refuse
+            // to work from the null origin that NavigateToString produces.
+            System.IO.Directory.CreateDirectory(_webDir);
+            WebPlayer.CoreWebView2.SetVirtualHostNameToFolderMapping(
+                "edgy.player", _webDir,
+                CoreWebView2HostResourceAccessKind.Allow);
+
+            _webReady = true;
+            ApplyWebPlayback();
+        }
+        catch
+        {
+            // WebView2 runtime missing — DRM tracks just won't play here.
+        }
+    }
+
+    // Host page: embeds SoundCloud's official widget and bridges its API to
+    // the native player bar via window.chrome.webview.postMessage.
+    private static string BuildWebPlayerHtml(string trackPageUrl, double volume)
+    {
+        var widget = "https://w.soundcloud.com/player/?url=" +
+                     Uri.EscapeDataString(trackPageUrl) +
+                     "&auto_play=true&visual=false&hide_related=true&show_comments=false";
+        var vol = ((int)Math.Round(Math.Clamp(volume, 0, 1) * 100))
+                  .ToString(System.Globalization.CultureInfo.InvariantCulture);
+        return $@"<!DOCTYPE html><html><head><meta charset='utf-8'>
+<style>html,body,iframe{{margin:0;border:0;width:100%;height:100%;background:#000}}</style></head>
+<body>
+<iframe id='w' allow='autoplay; encrypted-media' src='{widget}'></iframe>
+<script src='https://w.soundcloud.com/player/api.js'></script>
+<script>
+var dur=0, w=SC.Widget(document.getElementById('w'));
+function post(o){{ try{{ window.chrome.webview.postMessage(JSON.stringify(o)); }}catch(e){{}} }}
+w.bind(SC.Widget.Events.READY, function(){{
+  w.setVolume({vol});
+  w.getDuration(function(d){{ dur=d/1000; }});
+  w.play();
+  // Re-trigger if the first autoplay attempt didn't take.
+  setTimeout(function(){{ w.isPaused(function(p){{ if(p) w.play(); }}); }}, 1200);
+}});
+w.bind(SC.Widget.Events.PLAY,  function(){{ w.getDuration(function(d){{dur=d/1000;}}); post({{t:'s',p:true}}); }});
+w.bind(SC.Widget.Events.PAUSE, function(){{ post({{t:'s',p:false}}); }});
+w.bind(SC.Widget.Events.FINISH,function(){{ post({{t:'f'}}); }});
+w.bind(SC.Widget.Events.PLAY_PROGRESS, function(e){{ post({{t:'p',pos:e.currentPosition/1000,dur:dur}}); }});
+function jsToggle(){{ w.isPaused(function(p){{ p?w.play():w.pause(); }}); }}
+function jsSeek(f){{ if(dur>0) w.seekTo(f*dur*1000); }}
+function jsVol(v){{ w.setVolume(v*100); }}
+</script></body></html>";
+    }
+
+    private void OnWebMessage(object? sender, CoreWebView2WebMessageReceivedEventArgs e)
+    {
+        if (_vm == null) return;
+        string json;
+        try { json = e.TryGetWebMessageAsString(); } catch { return; }
+        try
+        {
+            var o = Newtonsoft.Json.Linq.JObject.Parse(json);
+            switch (o["t"]?.ToString())
+            {
+                case "s": // play/pause state changed
+                    _vm.PlayerVM.UpdateWebState(
+                        o["p"]?.ToObject<bool>() ?? false,
+                        _lastWebPos, _lastWebDur);
+                    break;
+                case "p": // progress tick
+                    _lastWebPos = o["pos"]?.ToObject<double>() ?? 0;
+                    _lastWebDur = o["dur"]?.ToObject<double>() ?? _lastWebDur;
+                    _vm.PlayerVM.UpdateWebState(true, _lastWebPos, _lastWebDur);
+                    break;
+                case "f": // finished → advance the queue
+                    _vm.PlayerVM.WebTrackEnded();
+                    break;
+            }
+        }
+        catch { }
+    }
+
+    private double _lastWebPos, _lastWebDur;
+
+    private void OnPlayerPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(PlayerViewModel.IsWebPlayback)
+                            or nameof(PlayerViewModel.WebPlaybackUrl))
+            ApplyWebPlayback();
+    }
+
+    private async void OnWebControl(string cmd)
+    {
+        if (!_webReady) return;
+        try
+        {
+            if (cmd == "playpause")
+                await WebPlayer.CoreWebView2.ExecuteScriptAsync("jsToggle()");
+            else if (cmd.StartsWith("seek:"))
+                await WebPlayer.CoreWebView2.ExecuteScriptAsync($"jsSeek({cmd[5..]})");
+            else if (cmd.StartsWith("volume:"))
+                await WebPlayer.CoreWebView2.ExecuteScriptAsync($"jsVol({cmd[7..]})");
+        }
+        catch { }
+    }
+
+    private void ApplyWebPlayback()
+    {
+        if (!_webReady || _vm == null) return;
+        var pvm = _vm.PlayerVM;
+
+        if (pvm.IsWebPlayback && !string.IsNullOrEmpty(pvm.WebPlaybackUrl))
+        {
+            _lastWebPos = 0;
+            _lastWebDur = 0;
+            try
+            {
+                System.IO.File.WriteAllText(
+                    System.IO.Path.Combine(_webDir, "player.html"),
+                    BuildWebPlayerHtml(pvm.WebPlaybackUrl, pvm.Volume));
+                // Cache-bust so each track reloads the host page fresh.
+                WebPlayer.CoreWebView2.Navigate(
+                    $"https://edgy.player/player.html?t={Environment.TickCount}");
+            }
+            catch { }
+        }
+        else
+        {
+            // Stop the embedded audio when leaving web playback.
+            try { WebPlayer.CoreWebView2.Navigate("about:blank"); }
+            catch { }
+        }
     }
 
     private MainViewModel? _vm;
@@ -22,6 +173,9 @@ public partial class MainWindow : Window
     {
         if (e.NewValue is not MainViewModel vm) return;
         _vm = vm;
+        vm.PlayerVM.PropertyChanged += OnPlayerPropertyChanged;
+        vm.PlayerVM.WebControl += OnWebControl;
+        ApplyWebPlayback();
         vm.PropertyChanged += (_, args) =>
         {
             switch (args.PropertyName)
@@ -203,6 +357,19 @@ public partial class MainWindow : Window
     private void SourceSoundCloud_Click(object sender, RoutedEventArgs e)
     {
         if (_vm != null) _vm.SearchVM.Source = MusicSource.SoundCloud;
+    }
+
+    private void SearchResults_ScrollChanged(object sender, System.Windows.Controls.ScrollChangedEventArgs e)
+    {
+        if (_vm == null) return;
+        // Near the bottom (within ~240px) and there's room to scroll → page in more.
+        if (e.VerticalChange <= 0 && e.ExtentHeightChange == 0) return;
+        if (SearchScroll.ScrollableHeight <= 0) return;
+        if (SearchScroll.VerticalOffset >= SearchScroll.ScrollableHeight - 240)
+        {
+            if (_vm.SearchVM.LoadMoreCommand.CanExecute(null))
+                _vm.SearchVM.LoadMoreCommand.Execute(null);
+        }
     }
 
     private void BackgroundTheme_Click(object sender, RoutedEventArgs e)

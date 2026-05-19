@@ -8,7 +8,7 @@ using Edgy.Services;
 
 namespace Edgy.ViewModels;
 
-public enum NavView { Search, Queue, History }
+public enum NavView { Search, Queue, History, Liked, Playlists }
 
 public partial class MainViewModel : ObservableObject
 {
@@ -19,6 +19,7 @@ public partial class MainViewModel : ObservableObject
     public SearchViewModel SearchVM { get; }
     public PlayerViewModel PlayerVM { get; }
     public QueueViewModel QueueVM { get; }
+    public LibraryViewModel LibraryVM { get; }
 
     [ObservableProperty] private NavView _currentView = NavView.Search;
     [ObservableProperty] private bool _ytDlpMissing;
@@ -40,6 +41,7 @@ public partial class MainViewModel : ObservableObject
         SearchViewModel searchVM,
         PlayerViewModel playerVM,
         QueueViewModel queueVM,
+        LibraryViewModel libraryVM,
         DatabaseService db,
         ThumbnailService thumbnails,
         DominantColorService colorService)
@@ -47,11 +49,13 @@ public partial class MainViewModel : ObservableObject
         SearchVM = searchVM;
         PlayerVM = playerVM;
         QueueVM = queueVM;
+        LibraryVM = libraryVM;
         _db = db;
         _thumbnails = thumbnails;
         _colorService = colorService;
 
         SearchVM.TrackSelected += OnTrackSelected;
+        LibraryVM.PlayRequested += OnTrackSelected;
         QueueVM.PlayRequested += async t => await PlayerVM.PlayTrackAsync(t);
         PlayerVM.NextRequested += QueueVM.MoveNext;
         PlayerVM.PreviousRequested += QueueVM.MovePrevious;
@@ -96,6 +100,7 @@ public partial class MainViewModel : ObservableObject
 
     private async void OnTrackChanged(Track track)
     {
+        LibraryVM.SetCurrentTrack(track);
         var bmp = await _thumbnails.GetAsync(track.ThumbnailUrl);
         DominantColor = _colorService.GetDominantColor(bmp);
     }
