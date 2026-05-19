@@ -1,0 +1,726 @@
+﻿<Window x:Class="Edgy.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:vm="clr-namespace:Edgy.ViewModels"
+        xmlns:conv="clr-namespace:Edgy.Converters"
+        mc:Ignorable="d"
+        Title="Edgy"
+        Height="720" Width="1100" MinHeight="600" MinWidth="900"
+        WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent"
+        ResizeMode="CanResizeWithGrip">
+
+    <Window.Resources>
+        <conv:BoolToPlayIconConverter x:Key="PlayIconConv"/>
+        <conv:BoolToVisibilityConverter x:Key="BoolToVis"/>
+        <conv:InverseBoolToVisibilityConverter x:Key="InvBoolToVis"/>
+        <conv:StringToVisibilityConverter x:Key="StrToVis"/>
+        <conv:NavViewToVisibilityConverter x:Key="NavToVis"/>
+        <conv:NavViewToBoolConverter x:Key="NavToBool"/>
+        <conv:StringToBrushConverter x:Key="StrToBrush"/>
+        <conv:ColorToBrushConverter x:Key="ColToBrush"/>
+    </Window.Resources>
+
+    <!-- Root border gives rounded corners + clips the whole window -->
+    <Border x:Name="RootBorder" CornerRadius="{DynamicResource UiRadius}" ClipToBounds="True"
+            Background="{StaticResource WindowBackgroundBrush}"
+            BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1">
+
+        <Grid>
+            <Grid.RowDefinitions>
+                <!-- Custom title bar -->
+                <RowDefinition Height="36"/>
+                <!-- Main body -->
+                <RowDefinition Height="*"/>
+                <!-- Player bar -->
+                <RowDefinition Height="80"/>
+            </Grid.RowDefinitions>
+
+            <!-- ═══════════════════════════════════════════
+                 TITLE BAR
+            ════════════════════════════════════════════ -->
+            <Grid Grid.Row="0" Background="Transparent"
+                  MouseLeftButtonDown="TitleBar_MouseLeftButtonDown">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="16,0">
+                    <Ellipse Width="10" Height="10" Fill="{StaticResource AccentBrush}" Margin="0,0,8,0"/>
+                    <TextBlock Text="Edgy" Foreground="{StaticResource TextPrimaryBrush}"
+                               FontFamily="{StaticResource AppFont}" FontSize="13" FontWeight="SemiBold"
+                               VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="—" Click="MinimizeButton_Click"
+                            Style="{StaticResource FlatButtonStyle}"
+                            Foreground="{StaticResource TextSecondaryBrush}"
+                            Width="36" Height="36" Padding="0"/>
+                    <Button Content="✕" Click="CloseButton_Click"
+                            Style="{StaticResource FlatButtonStyle}"
+                            Foreground="{StaticResource TextSecondaryBrush}"
+                            Width="36" Height="36" Padding="0"/>
+                </StackPanel>
+            </Grid>
+
+            <!-- ═══════════════════════════════════════════
+                 MAIN BODY (sidebar + content)
+            ════════════════════════════════════════════ -->
+            <Grid Grid.Row="1">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="200"/>
+                    <ColumnDefinition Width="*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- ─── LEFT SIDEBAR ─── -->
+                <Border Grid.Column="0" Background="{DynamicResource GlassBrush}"
+                        BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="0,0,1,0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="*"/>
+                            <RowDefinition Height="Auto"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Nav Items -->
+                        <StackPanel Grid.Row="0" Margin="0,16,0,0">
+                            <!-- Search Nav -->
+                            <Button Content="🔍  Search"
+                                    Style="{StaticResource NavButtonStyle}"
+                                    HorizontalContentAlignment="Left"
+                                    Command="{Binding NavigateCommand}"
+                                    CommandParameter="{x:Static vm:NavView.Search}"/>
+
+                            <Button Content="🎵  Queue"
+                                    Style="{StaticResource NavButtonStyle}"
+                                    HorizontalContentAlignment="Left"
+                                    Command="{Binding NavigateCommand}"
+                                    CommandParameter="{x:Static vm:NavView.Queue}"/>
+
+                            <Button Content="🕐  History"
+                                    Style="{StaticResource NavButtonStyle}"
+                                    HorizontalContentAlignment="Left"
+                                    Command="{Binding NavigateCommand}"
+                                    CommandParameter="{x:Static vm:NavView.History}"/>
+                        </StackPanel>
+
+                        <!-- Settings Gear at bottom -->
+                        <StackPanel Grid.Row="1" Margin="0,0,0,16">
+                            <Separator Background="{DynamicResource GlassBorderBrush}" Margin="16,8"/>
+
+                            <Button Content="⚙  Settings"
+                                    Style="{StaticResource NavButtonStyle}"
+                                    HorizontalContentAlignment="Left"
+                                    Click="SettingsButton_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- ─── CENTER CONTENT ─── -->
+                <Grid Grid.Column="1">
+                    <!-- Dynamic background gradient (brush replaced from code-behind) -->
+                    <Border x:Name="DynamicBgBorder" CornerRadius="0"/>
+
+                    <!-- yt-dlp missing overlay -->
+                    <Border Visibility="{Binding YtDlpMissing, Converter={StaticResource BoolToVis}}"
+                            Background="#CC000000" CornerRadius="0"
+                            Panel.ZIndex="100">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="400">
+                            <TextBlock Text="⚠ yt-dlp not found"
+                                       FontSize="22" FontWeight="Bold"
+                                       Foreground="White" TextAlignment="Center" Margin="0,0,0,12"/>
+                            <TextBlock TextWrapping="Wrap" TextAlignment="Center"
+                                       Foreground="{StaticResource TextSecondaryBrush}" FontSize="13">
+                                Edgy requires yt-dlp to stream music.&#x0a;&#x0a;Install it with:
+                            </TextBlock>
+                            <Border Background="{DynamicResource GlassBrush}" CornerRadius="10" Padding="14,9" Margin="0,12"
+                                    BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1">
+                                <TextBlock Text="winget install yt-dlp" FontFamily="Consolas"
+                                           Foreground="{StaticResource AccentBrush}" TextAlignment="Center"/>
+                            </Border>
+                            <TextBlock Text="Then restart Edgy." TextAlignment="Center"
+                                       Foreground="{StaticResource TextSecondaryBrush}" FontSize="12"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- SEARCH VIEW -->
+                    <Grid Visibility="{Binding CurrentView, Converter={StaticResource NavToVis}, ConverterParameter=Search}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <!-- Source toggle + Search Bar -->
+                        <StackPanel Grid.Row="0">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                    Margin="0,16,0,0">
+                            <Button Content="YT Music" Click="SourceYouTube_Click"
+                                    FontSize="13" Height="40" Padding="18,0" Margin="0,0,4,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SearchVM.Source, Converter={StaticResource NavToBool}, ConverterParameter=YouTube}" Value="True">
+                                                <Setter Property="Background" Value="{Binding AccentColor, Converter={StaticResource StrToBrush}}"/>
+                                                <Setter Property="Foreground" Value="#0A0A0A"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="SoundCloud" Click="SourceSoundCloud_Click"
+                                    FontSize="13" Height="40" Padding="18,0" Margin="4,0,0,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SearchVM.Source, Converter={StaticResource NavToBool}, ConverterParameter=SoundCloud}" Value="True">
+                                                <Setter Property="Background" Value="{Binding AccentColor, Converter={StaticResource StrToBrush}}"/>
+                                                <Setter Property="Foreground" Value="#0A0A0A"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+
+                        <Border Margin="24,12,24,12"
+                                HorizontalAlignment="Center" Width="420">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBox Grid.Column="0"
+                                         Style="{StaticResource SearchBoxStyle}"
+                                         Text="{Binding SearchVM.SearchQuery, UpdateSourceTrigger=PropertyChanged}"
+                                         Height="40" VerticalContentAlignment="Center"
+                                         FontSize="13">
+                                    <TextBox.InputBindings>
+                                        <KeyBinding Key="Return"
+                                                    Command="{Binding SearchVM.SearchCommand}"/>
+                                    </TextBox.InputBindings>
+                                </TextBox>
+                                <Button Grid.Column="1" Margin="8,0,0,0"
+                                        Content="Search"
+                                        Command="{Binding SearchVM.SearchCommand}"
+                                        Style="{StaticResource FlatButtonStyle}"
+                                        Background="{Binding AccentColor, Converter={StaticResource StrToBrush}}"
+                                        Foreground="#0A0A0A"
+                                        FontWeight="SemiBold"
+                                        FontSize="13"
+                                        Height="40"
+                                        Padding="20,0"/>
+                            </Grid>
+                        </Border>
+                        </StackPanel>
+
+                        <!-- Loading indicator -->
+                        <Grid Grid.Row="1" Width="56" Height="56"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"
+                              Visibility="{Binding SearchVM.IsLoading, Converter={StaticResource BoolToVis}}">
+                            <Ellipse Width="48" Height="48" StrokeThickness="4"
+                                     Stroke="#1FFFFFFF"/>
+                            <Ellipse Width="48" Height="48" StrokeThickness="4"
+                                     StrokeDashCap="Round" StrokeDashArray="9 100"
+                                     Stroke="{Binding AccentColor, Converter={StaticResource StrToBrush}}"
+                                     RenderTransformOrigin="0.5,0.5">
+                                <Ellipse.RenderTransform>
+                                    <RotateTransform Angle="0"/>
+                                </Ellipse.RenderTransform>
+                                <Ellipse.Style>
+                                    <Style TargetType="Ellipse">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SearchVM.IsLoading}" Value="True">
+                                                <DataTrigger.EnterActions>
+                                                    <BeginStoryboard Name="SearchSpinSb">
+                                                        <Storyboard>
+                                                            <DoubleAnimation
+                                                                Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                From="0" To="360" Duration="0:0:1"
+                                                                RepeatBehavior="Forever"/>
+                                                        </Storyboard>
+                                                    </BeginStoryboard>
+                                                </DataTrigger.EnterActions>
+                                                <DataTrigger.ExitActions>
+                                                    <StopStoryboard BeginStoryboardName="SearchSpinSb"/>
+                                                </DataTrigger.ExitActions>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Ellipse.Style>
+                            </Ellipse>
+                        </Grid>
+
+                        <!-- Error message -->
+                        <TextBlock Grid.Row="1"
+                                   Text="{Binding SearchVM.ErrorMessage}"
+                                   Visibility="{Binding SearchVM.ErrorMessage, Converter={StaticResource StrToVis}}"
+                                   Foreground="#FF6B6B"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" MaxWidth="400" TextAlignment="Center"
+                                   FontSize="13"/>
+
+                        <!-- Empty state -->
+                        <StackPanel Grid.Row="1"
+                                    Visibility="{Binding SearchVM.HasNoResults, Converter={StaticResource BoolToVis}}"
+                                    VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Text="♪" FontSize="64" HorizontalAlignment="Center"
+                                       Foreground="#333333"/>
+                            <TextBlock Text="No results found" FontSize="15"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       HorizontalAlignment="Center" Margin="0,8,0,0"/>
+                        </StackPanel>
+
+                        <!-- Results Grid -->
+                        <ScrollViewer Grid.Row="1"
+                                      Visibility="{Binding SearchVM.IsLoading, Converter={StaticResource InvBoolToVis}}"
+                                      VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled"
+                                      Padding="24,0,24,16">
+                            <ItemsControl ItemsSource="{Binding SearchVM.SearchResults}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource CardStyle}"
+                                                Width="160" Margin="8,8,0,0"
+                                                Cursor="Hand">
+                                            <Border.InputBindings>
+                                                <MouseBinding MouseAction="LeftClick"
+                                                              Command="{Binding DataContext.SearchVM.SelectTrackCommand,
+                                                                  RelativeSource={RelativeSource AncestorType=Window}}"
+                                                              CommandParameter="{Binding}"/>
+                                            </Border.InputBindings>
+                                            <StackPanel>
+                                                <!-- Thumbnail -->
+                                                <Border CornerRadius="15,15,0,0" ClipToBounds="True"
+                                                        Height="110">
+                                                    <Image Source="{Binding ThumbnailUrl}"
+                                                           Stretch="UniformToFill"/>
+                                                </Border>
+                                                <!-- Info -->
+                                                <StackPanel Margin="10,8,10,12">
+                                                    <TextBlock Text="{Binding Title}"
+                                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                                               FontSize="12" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Artist}"
+                                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                                               FontSize="11" Margin="0,3,0,0"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding DurationText}"
+                                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                                               FontSize="10" Margin="0,4,0,0"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- QUEUE VIEW -->
+                    <Grid Visibility="{Binding CurrentView, Converter={StaticResource NavToVis}, ConverterParameter=Queue}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="24,20,24,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Queue" FontSize="20" FontWeight="Bold"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       VerticalAlignment="Center"/>
+                            <Button Grid.Column="1" Content="Clear"
+                                    Style="{StaticResource FlatButtonStyle}"
+                                    Command="{Binding QueueVM.ClearQueueCommand}"/>
+                        </Grid>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,0,24,16">
+                            <ItemsControl ItemsSource="{Binding QueueVM.Queue}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Margin="0,0,0,8" Padding="12,10"
+                                                Style="{StaticResource GlassRowStyle}"
+                                                Cursor="Hand">
+                                            <Border.InputBindings>
+                                                <MouseBinding MouseAction="LeftClick"
+                                                              Command="{Binding DataContext.QueueVM.PlayTrackCommand,
+                                                                  RelativeSource={RelativeSource AncestorType=Window}}"
+                                                              CommandParameter="{Binding}"/>
+                                            </Border.InputBindings>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="44"/>
+                                                    <ColumnDefinition Width="*"/>
+                                                    <ColumnDefinition Width="Auto"/>
+                                                </Grid.ColumnDefinitions>
+                                                <Border Grid.Column="0" CornerRadius="4" ClipToBounds="True"
+                                                        Width="44" Height="44">
+                                                    <Image Source="{Binding ThumbnailUrl}" Stretch="UniformToFill"/>
+                                                </Border>
+                                                <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="10,0">
+                                                    <TextBlock Text="{Binding Title}"
+                                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                                               FontSize="13" TextTrimming="CharacterEllipsis"/>
+                                                    <TextBlock Text="{Binding Artist}"
+                                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                                               FontSize="11" Margin="0,2,0,0"/>
+                                                </StackPanel>
+                                                <Button Grid.Column="2" Content="✕"
+                                                        Style="{StaticResource IconButtonStyle}"
+                                                        Command="{Binding DataContext.QueueVM.RemoveTrackCommand,
+                                                            RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}"
+                                                        Foreground="{StaticResource TextSecondaryBrush}"
+                                                        FontSize="14"/>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- HISTORY VIEW -->
+                    <Grid Visibility="{Binding CurrentView, Converter={StaticResource NavToVis}, ConverterParameter=History}">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Grid.Row="0" Text="Recently Played" FontSize="20" FontWeight="Bold"
+                                   Foreground="{StaticResource TextPrimaryBrush}"
+                                   Margin="24,20,24,12"/>
+
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="24,0,24,16">
+                            <ItemsControl ItemsSource="{Binding History}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource CardStyle}"
+                                                Width="160" Margin="8,8,0,0"
+                                                Cursor="Hand">
+                                            <Border.InputBindings>
+                                                <MouseBinding MouseAction="LeftClick"
+                                                              Command="{Binding DataContext.SearchVM.SelectTrackCommand,
+                                                                  RelativeSource={RelativeSource AncestorType=Window}}"
+                                                              CommandParameter="{Binding}"/>
+                                            </Border.InputBindings>
+                                            <StackPanel>
+                                                <Border CornerRadius="15,15,0,0" ClipToBounds="True" Height="110">
+                                                    <Image Source="{Binding ThumbnailUrl}" Stretch="UniformToFill"/>
+                                                </Border>
+                                                <StackPanel Margin="10,8,10,12">
+                                                    <TextBlock Text="{Binding Title}"
+                                                               Foreground="{StaticResource TextPrimaryBrush}"
+                                                               FontSize="12" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis"
+                                                               TextWrapping="Wrap"/>
+                                                    <TextBlock Text="{Binding Artist}"
+                                                               Foreground="{StaticResource TextSecondaryBrush}"
+                                                               FontSize="11" Margin="0,3,0,0"
+                                                               TextTrimming="CharacterEllipsis"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+                </Grid>
+            </Grid>
+
+            <!-- ═══════════════════════════════════════════
+                 PLAYER BAR
+            ════════════════════════════════════════════ -->
+            <Border Grid.Row="2" Background="{DynamicResource GlassBrush}"
+                    BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="0,1,0,0">
+                <Grid Margin="20,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="250"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="200"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- Left: Now Playing Info -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border CornerRadius="6" ClipToBounds="True" Width="48" Height="48" Margin="0,0,12,0">
+                            <Image Source="{Binding PlayerVM.CurrentTrack.ThumbnailUrl}"
+                                   Stretch="UniformToFill"/>
+                        </Border>
+                        <StackPanel VerticalAlignment="Center" MaxWidth="175">
+                            <TextBlock Text="{Binding PlayerVM.CurrentTrack.Title, FallbackValue='Not playing'}"
+                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                       FontSize="13" FontWeight="SemiBold"
+                                       TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding PlayerVM.CurrentTrack.Artist, FallbackValue=''}"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       FontSize="11" Margin="0,2,0,0"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <!-- Center: Controls + Progress -->
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                        <!-- Control Buttons -->
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,4">
+                            <Button Content="◀◀" Style="{StaticResource PlayerButtonStyle}"
+                                    FontSize="13"
+                                    Command="{Binding PlayerVM.PreviousCommand}"/>
+                            <Grid Width="48" Height="48" Margin="8,0">
+                                <Button Content="{Binding PlayerVM.IsPlaying, Converter={StaticResource PlayIconConv}}"
+                                        Command="{Binding PlayerVM.PlayPauseCommand}"
+                                        Width="48" Height="48" FontSize="20"
+                                        Background="{Binding AccentColor, Converter={StaticResource StrToBrush}}"
+                                        Foreground="#0A0A0A">
+                                    <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource PlayerButtonStyle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding PlayerVM.IsBuffering}" Value="True">
+                                                    <Setter Property="Opacity" Value="0.35"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Button.Style>
+                                </Button>
+
+                                <!-- Loading spinner overlay -->
+                                <Ellipse Width="42" Height="42" StrokeThickness="3"
+                                         Stroke="#0A0A0A" StrokeDashCap="Round"
+                                         StrokeDashArray="6 100"
+                                         IsHitTestVisible="False"
+                                         RenderTransformOrigin="0.5,0.5"
+                                         Visibility="{Binding PlayerVM.IsBuffering, Converter={StaticResource BoolToVis}}">
+                                    <Ellipse.RenderTransform>
+                                        <RotateTransform Angle="0"/>
+                                    </Ellipse.RenderTransform>
+                                    <Ellipse.Style>
+                                        <Style TargetType="Ellipse">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding PlayerVM.IsBuffering}" Value="True">
+                                                    <DataTrigger.EnterActions>
+                                                        <BeginStoryboard Name="SpinSb">
+                                                            <Storyboard>
+                                                                <DoubleAnimation
+                                                                    Storyboard.TargetProperty="(UIElement.RenderTransform).(RotateTransform.Angle)"
+                                                                    From="0" To="360" Duration="0:0:0.9"
+                                                                    RepeatBehavior="Forever"/>
+                                                            </Storyboard>
+                                                        </BeginStoryboard>
+                                                    </DataTrigger.EnterActions>
+                                                    <DataTrigger.ExitActions>
+                                                        <StopStoryboard BeginStoryboardName="SpinSb"/>
+                                                    </DataTrigger.ExitActions>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Ellipse.Style>
+                                </Ellipse>
+                            </Grid>
+                            <Button Content="▶▶" Style="{StaticResource PlayerButtonStyle}"
+                                    FontSize="13"
+                                    Command="{Binding PlayerVM.NextCommand}"/>
+                        </StackPanel>
+
+                        <!-- Progress Slider + Time -->
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="50"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="50"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Grid.Column="0" Text="{Binding PlayerVM.CurrentTimeText}"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       FontSize="10" HorizontalAlignment="Right"
+                                       VerticalAlignment="Center" Margin="0,0,6,0"/>
+                            <Slider Grid.Column="1"
+                                    Style="{StaticResource ProgressSliderStyle}"
+                                    Minimum="0" Maximum="1"
+                                    Value="{Binding PlayerVM.Progress, Mode=TwoWay}"
+                                    IsMoveToPointEnabled="True"
+                                    VerticalAlignment="Center"/>
+                            <TextBlock Grid.Column="2" Text="{Binding PlayerVM.DurationText}"
+                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                       FontSize="10" HorizontalAlignment="Left"
+                                       VerticalAlignment="Center" Margin="6,0,0,0"/>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Right: Volume -->
+                    <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <TextBlock Text="🔊" Foreground="{StaticResource TextSecondaryBrush}"
+                                   VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <Slider Style="{StaticResource VolumeSliderStyle}"
+                                Width="100" VerticalAlignment="Center"
+                                Minimum="0" Maximum="1"
+                                Value="{Binding PlayerVM.Volume, Mode=TwoWay}"
+                                IsMoveToPointEnabled="True"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- ═══════════════════════════════════════════
+                 SETTINGS POPUP
+            ════════════════════════════════════════════ -->
+            <Popup x:Name="SettingsPopup" PlacementTarget="{Binding ElementName=SettingsAnchor}"
+                   Placement="Top" StaysOpen="False" AllowsTransparency="True">
+                <Border CornerRadius="{DynamicResource UiRadius}" Padding="22" MinWidth="300"
+                        BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1">
+                    <Border.Background>
+                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                            <GradientStop Color="#F21A1F30" Offset="0"/>
+                            <GradientStop Color="#F2121624" Offset="1"/>
+                        </LinearGradientBrush>
+                    </Border.Background>
+                    <Border.Effect>
+                        <DropShadowEffect BlurRadius="40" ShadowDepth="0" Opacity="0.7"/>
+                    </Border.Effect>
+                    <ScrollViewer MaxHeight="560" VerticalScrollBarVisibility="Auto">
+                    <StackPanel MinWidth="300">
+                        <TextBlock Text="Settings" FontSize="15" FontWeight="Bold"
+                                   Foreground="{StaticResource TextPrimaryBrush}" Margin="0,0,0,16"/>
+
+                        <!-- Accent Color -->
+                        <TextBlock Text="Accent Color" FontSize="12"
+                                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                        <WrapPanel Margin="0,0,0,12">
+                            <Button Style="{StaticResource SwatchButtonStyle}" Background="#FFFFFF" Margin="4"
+                                    Tag="#FFFFFF" Click="AccentSwatch_Click"/>
+                            <Button Style="{StaticResource SwatchButtonStyle}" Background="#1DB954" Margin="4"
+                                    Tag="#1DB954" Click="AccentSwatch_Click"/>
+                            <Button Style="{StaticResource SwatchButtonStyle}" Background="#FF6B6B" Margin="4"
+                                    Tag="#FF6B6B" Click="AccentSwatch_Click"/>
+                            <Button Style="{StaticResource SwatchButtonStyle}" Background="#64B5F6" Margin="4"
+                                    Tag="#64B5F6" Click="AccentSwatch_Click"/>
+                            <Button Style="{StaticResource SwatchButtonStyle}" Background="#FFD54F" Margin="4"
+                                    Tag="#FFD54F" Click="AccentSwatch_Click"/>
+                            <Button Style="{StaticResource SwatchButtonStyle}" Background="#CE93D8" Margin="4"
+                                    Tag="#CE93D8" Click="AccentSwatch_Click"/>
+                            <Button Style="{StaticResource SwatchButtonStyle}" Background="#80CBC4" Margin="4"
+                                    Tag="#80CBC4" Click="AccentSwatch_Click"/>
+                        </WrapPanel>
+
+                        <!-- Custom hex -->
+                        <TextBlock Text="Custom hex" FontSize="11"
+                                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,4"/>
+                        <Grid Margin="0,0,0,16">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBox x:Name="CustomHexBox"
+                                     Style="{StaticResource SearchBoxStyle}"
+                                     Text="{Binding AccentColor, Mode=OneWay}"
+                                     FontFamily="Consolas" FontSize="12"
+                                     Padding="8,6"/>
+                            <Button Grid.Column="1" Content="Apply" Margin="6,0,0,0"
+                                    Style="{StaticResource FlatButtonStyle}"
+                                    Click="ApplyCustomHex_Click"
+                                    Padding="10,6"/>
+                        </Grid>
+
+                        <!-- Volume -->
+                        <TextBlock Text="Volume" FontSize="12"
+                                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                        <Slider Style="{StaticResource VolumeSliderStyle}"
+                                Minimum="0" Maximum="1"
+                                Value="{Binding PlayerVM.Volume, Mode=TwoWay}"
+                                IsMoveToPointEnabled="True"
+                                Margin="0,0,0,16"/>
+
+                        <Border Height="1" Background="{DynamicResource GlassBorderBrush}"
+                                Margin="0,0,0,16"/>
+
+                        <!-- Background Theme -->
+                        <TextBlock Text="Background theme" FontSize="12"
+                                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                        <ItemsControl ItemsSource="{Binding BackgroundThemes}" Margin="0,0,0,16">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding}" Tag="{Binding}"
+                                            Style="{StaticResource FlatButtonStyle}"
+                                            Click="BackgroundTheme_Click"
+                                            FontSize="12" Padding="12,7" Margin="0,0,6,6"
+                                            Background="{DynamicResource GlassBrush}"
+                                            Foreground="{StaticResource TextPrimaryBrush}"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <!-- Dynamic Background -->
+                        <CheckBox Content="Dynamic background (album glow)"
+                                  IsChecked="{Binding DynamicBackgroundEnabled, Mode=TwoWay}"
+                                  Foreground="{StaticResource TextPrimaryBrush}"
+                                  FontSize="12" Margin="0,0,0,8"/>
+                        <TextBlock Text="Glow intensity" FontSize="11"
+                                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+                        <Slider Style="{StaticResource VolumeSliderStyle}"
+                                Minimum="0" Maximum="1"
+                                Value="{Binding DynamicIntensity, Mode=TwoWay}"
+                                IsEnabled="{Binding DynamicBackgroundEnabled}"
+                                IsMoveToPointEnabled="True"
+                                Margin="0,0,0,16"/>
+
+                        <!-- Glass strength -->
+                        <TextBlock Text="Glass strength" FontSize="12"
+                                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                        <Slider Style="{StaticResource VolumeSliderStyle}"
+                                Minimum="0" Maximum="1"
+                                Value="{Binding GlassStrength, Mode=TwoWay}"
+                                IsMoveToPointEnabled="True"
+                                Margin="0,0,0,16"/>
+
+                        <!-- Corner roundness -->
+                        <TextBlock Text="Roundness" FontSize="12"
+                                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                        <Slider Style="{StaticResource VolumeSliderStyle}"
+                                Minimum="0" Maximum="28"
+                                Value="{Binding UiRadius, Mode=TwoWay}"
+                                IsMoveToPointEnabled="True"
+                                Margin="0,0,0,4"/>
+                    </StackPanel>
+                    </ScrollViewer>
+                </Border>
+            </Popup>
+
+            <!-- Anchor for popup positioning (invisible) -->
+            <Border x:Name="SettingsAnchor" Grid.Row="1"
+                    VerticalAlignment="Bottom" HorizontalAlignment="Left"
+                    Width="1" Height="1" Margin="100,0,0,0"/>
+
+            <!-- Toast notification -->
+            <Border Grid.Row="1"
+                    Visibility="{Binding PlayerVM.ToastVisible, Converter={StaticResource BoolToVis}}"
+                    Background="#E61A1F30" CornerRadius="14" Padding="18,11"
+                    BorderBrush="{DynamicResource GlassBorderBrush}" BorderThickness="1"
+                    HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                    Margin="0,0,0,20" Panel.ZIndex="200">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="24" ShadowDepth="0" Opacity="0.5"/>
+                </Border.Effect>
+                <TextBlock Text="{Binding PlayerVM.ToastMessage}"
+                           Foreground="{StaticResource TextPrimaryBrush}" FontSize="13"/>
+            </Border>
+        </Grid>
+    </Border>
+</Window>
