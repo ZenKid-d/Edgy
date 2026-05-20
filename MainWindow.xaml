@@ -22,6 +22,8 @@
         <conv:NavViewToBoolConverter x:Key="NavToBool"/>
         <conv:StringToBrushConverter x:Key="StrToBrush"/>
         <conv:ColorToBrushConverter x:Key="ColToBrush"/>
+        <conv:WaveHeightConverter x:Key="WaveH"/>
+        <conv:FractionToWidthConverter x:Key="FracW"/>
     </Window.Resources>
 
     <!-- Root border gives rounded corners + clips the whole window -->
@@ -303,61 +305,69 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <Border Style="{StaticResource CardStyle}"
-                                                Width="160" Margin="8,8,0,0"
-                                                Cursor="Hand">
-                                            <Border.InputBindings>
-                                                <MouseBinding MouseAction="LeftClick"
-                                                              Command="{Binding DataContext.SearchVM.SelectTrackCommand,
-                                                                  RelativeSource={RelativeSource AncestorType=Window}}"
-                                                              CommandParameter="{Binding}"/>
-                                            </Border.InputBindings>
+                                                Width="160" Margin="8,8,0,0">
                                             <StackPanel>
-                                                <!-- Thumbnail -->
-                                                <Border CornerRadius="15,15,0,0" ClipToBounds="True"
-                                                        Height="110">
-                                                    <Image Source="{Binding ThumbnailUrl}"
-                                                           Stretch="UniformToFill"/>
-                                                </Border>
-                                                <!-- Info -->
-                                                <StackPanel Margin="10,8,10,12">
-                                                    <TextBlock Text="{Binding Title}"
-                                                               Foreground="{StaticResource TextPrimaryBrush}"
-                                                               FontSize="12" FontWeight="SemiBold"
-                                                               TextTrimming="CharacterEllipsis"
-                                                               TextWrapping="Wrap"/>
-                                                    <TextBlock Text="{Binding Artist}"
+                                                <!-- Clickable play area (thumbnail + title + artist) -->
+                                                <Button Cursor="Hand" Background="Transparent"
+                                                        BorderThickness="0" Padding="0"
+                                                        HorizontalContentAlignment="Stretch"
+                                                        Command="{Binding DataContext.SearchVM.SelectTrackCommand,
+                                                            RelativeSource={RelativeSource AncestorType=Window}}"
+                                                        CommandParameter="{Binding}">
+                                                    <Button.Template>
+                                                        <ControlTemplate TargetType="Button">
+                                                            <ContentPresenter/>
+                                                        </ControlTemplate>
+                                                    </Button.Template>
+                                                    <StackPanel>
+                                                        <Border CornerRadius="15,15,0,0" ClipToBounds="True"
+                                                                Height="110">
+                                                            <Image Source="{Binding ThumbnailUrl}"
+                                                                   Stretch="UniformToFill"/>
+                                                        </Border>
+                                                        <StackPanel Margin="10,8,10,4">
+                                                            <TextBlock Text="{Binding Title}"
+                                                                       Foreground="{StaticResource TextPrimaryBrush}"
+                                                                       FontSize="12" FontWeight="SemiBold"
+                                                                       TextTrimming="CharacterEllipsis"
+                                                                       TextWrapping="Wrap"/>
+                                                            <TextBlock Text="{Binding Artist}"
+                                                                       Foreground="{StaticResource TextSecondaryBrush}"
+                                                                       FontSize="11" Margin="0,3,0,0"
+                                                                       TextTrimming="CharacterEllipsis"/>
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Button>
+
+                                                <!-- Action row (separate from the play button) -->
+                                                <Grid Margin="10,2,10,12">
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                        <ColumnDefinition Width="Auto"/>
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Grid.Column="0" Text="{Binding DurationText}"
                                                                Foreground="{StaticResource TextSecondaryBrush}"
-                                                               FontSize="11" Margin="0,3,0,0"
-                                                               TextTrimming="CharacterEllipsis"/>
-                                                    <Grid Margin="0,6,0,0">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="*"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                            <ColumnDefinition Width="Auto"/>
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBlock Grid.Column="0" Text="{Binding DurationText}"
-                                                                   Foreground="{StaticResource TextSecondaryBrush}"
-                                                                   FontSize="10" VerticalAlignment="Center"/>
-                                                        <Button Grid.Column="1" Content="♡"
-                                                                ToolTip="Like"
-                                                                Style="{StaticResource IconButtonStyle}"
-                                                                Command="{Binding DataContext.LibraryVM.ToggleLikeCommand,
-                                                                    RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                CommandParameter="{Binding}"
-                                                                Foreground="{Binding DataContext.AccentColor,
-                                                                    RelativeSource={RelativeSource AncestorType=Window},
-                                                                    Converter={StaticResource StrToBrush}}"
-                                                                FontSize="15" Padding="4,0"/>
-                                                        <Button Grid.Column="2" Content="＋"
-                                                                ToolTip="Add to selected playlist"
-                                                                Style="{StaticResource IconButtonStyle}"
-                                                                Command="{Binding DataContext.LibraryVM.AddToSelectedPlaylistCommand,
-                                                                    RelativeSource={RelativeSource AncestorType=Window}}"
-                                                                CommandParameter="{Binding}"
-                                                                Foreground="{StaticResource TextSecondaryBrush}"
-                                                                FontSize="14" Padding="4,0"/>
-                                                    </Grid>
-                                                </StackPanel>
+                                                               FontSize="10" VerticalAlignment="Center"/>
+                                                    <Button Grid.Column="1" Content="♡"
+                                                            ToolTip="Like"
+                                                            Style="{StaticResource IconButtonStyle}"
+                                                            Command="{Binding DataContext.LibraryVM.ToggleLikeCommand,
+                                                                RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            Foreground="{Binding DataContext.AccentColor,
+                                                                RelativeSource={RelativeSource AncestorType=Window},
+                                                                Converter={StaticResource StrToBrush}}"
+                                                            FontSize="15" Padding="4,0"/>
+                                                    <Button Grid.Column="2" Content="＋"
+                                                            ToolTip="Add to selected playlist"
+                                                            Style="{StaticResource IconButtonStyle}"
+                                                            Command="{Binding DataContext.LibraryVM.AddToSelectedPlaylistCommand,
+                                                                RelativeSource={RelativeSource AncestorType=Window}}"
+                                                            CommandParameter="{Binding}"
+                                                            Foreground="{StaticResource TextSecondaryBrush}"
+                                                            FontSize="14" Padding="4,0"/>
+                                                </Grid>
                                             </StackPanel>
                                         </Border>
                                     </DataTemplate>
@@ -790,6 +800,21 @@
                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
                         <!-- Control Buttons -->
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,4">
+                            <Button FontSize="15" Content="&#xE8B1;" ToolTip="Shuffle"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    Command="{Binding QueueVM.ToggleShuffleCommand}"
+                                    Margin="0,0,4,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource PlayerButtonStyle}">
+                                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding QueueVM.Shuffle}" Value="True">
+                                                <Setter Property="Foreground" Value="{Binding AccentColor, Converter={StaticResource StrToBrush}}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                             <Button Content="◀◀" Style="{StaticResource PlayerButtonStyle}"
                                     FontSize="13"
                                     Command="{Binding PlayerVM.PreviousCommand}"/>
@@ -846,6 +871,26 @@
                             <Button Content="▶▶" Style="{StaticResource PlayerButtonStyle}"
                                     FontSize="13"
                                     Command="{Binding PlayerVM.NextCommand}"/>
+                            <Button FontSize="15" ToolTip="Repeat"
+                                    FontFamily="Segoe MDL2 Assets"
+                                    Command="{Binding QueueVM.CycleRepeatCommand}"
+                                    Margin="4,0,0,0">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource PlayerButtonStyle}">
+                                        <Setter Property="Content" Value="&#xE8EE;"/>
+                                        <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding QueueVM.Repeat, Converter={StaticResource NavToBool}, ConverterParameter=All}" Value="True">
+                                                <Setter Property="Foreground" Value="{Binding AccentColor, Converter={StaticResource StrToBrush}}"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding QueueVM.Repeat, Converter={StaticResource NavToBool}, ConverterParameter=One}" Value="True">
+                                                <Setter Property="Content" Value="&#xE8ED;"/>
+                                                <Setter Property="Foreground" Value="{Binding AccentColor, Converter={StaticResource StrToBrush}}"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                         </StackPanel>
 
                         <!-- Progress Slider + Time -->
@@ -872,9 +917,16 @@
                         </Grid>
                     </StackPanel>
 
-                    <!-- Right: Volume -->
+                    <!-- Right: Fullscreen + Volume -->
                     <StackPanel Grid.Column="2" Orientation="Horizontal"
                                 VerticalAlignment="Center" HorizontalAlignment="Right">
+                        <Button Content="⤢" FontSize="17"
+                                Style="{StaticResource IconButtonStyle}"
+                                ToolTip="Fullscreen now playing"
+                                Command="{Binding ToggleFullscreenCommand}"
+                                Visibility="{Binding PlayerVM.CurrentTrack, Converter={StaticResource StrToVis}}"
+                                Foreground="{StaticResource TextSecondaryBrush}"
+                                Margin="0,0,14,0"/>
                         <TextBlock Text="🔊" Foreground="{StaticResource TextSecondaryBrush}"
                                    VerticalAlignment="Center" Margin="0,0,8,0"/>
                         <Slider Style="{StaticResource VolumeSliderStyle}"
@@ -991,6 +1043,48 @@
                                 IsMoveToPointEnabled="True"
                                 Margin="0,0,0,16"/>
 
+                        <Border Height="1" Background="{DynamicResource GlassBorderBrush}"
+                                Margin="0,0,0,16"/>
+
+                        <!-- Fullscreen background -->
+                        <TextBlock Text="Fullscreen background" FontSize="12"
+                                   Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
+                        <StackPanel Orientation="Horizontal" Margin="0,0,0,16">
+                            <Button Content="Animated accent" FontSize="12" Padding="12,7"
+                                    Margin="0,0,6,0"
+                                    Command="{Binding SetFullscreenBackgroundCommand}"
+                                    CommandParameter="Animated"
+                                    Foreground="{StaticResource TextPrimaryBrush}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
+                                        <Setter Property="Background" Value="{DynamicResource GlassBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding FullscreenBackground, Converter={StaticResource NavToBool}, ConverterParameter=Animated}" Value="True">
+                                                <Setter Property="Background" Value="{Binding AccentColor, Converter={StaticResource StrToBrush}}"/>
+                                                <Setter Property="Foreground" Value="#0A0A0A"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                            <Button Content="Blurred cover" FontSize="12" Padding="12,7"
+                                    Command="{Binding SetFullscreenBackgroundCommand}"
+                                    CommandParameter="BlurredCover"
+                                    Foreground="{StaticResource TextPrimaryBrush}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource FlatButtonStyle}">
+                                        <Setter Property="Background" Value="{DynamicResource GlassBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding FullscreenBackground, Converter={StaticResource NavToBool}, ConverterParameter=BlurredCover}" Value="True">
+                                                <Setter Property="Background" Value="{Binding AccentColor, Converter={StaticResource StrToBrush}}"/>
+                                                <Setter Property="Foreground" Value="#0A0A0A"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </StackPanel>
+
                         <!-- Glass strength -->
                         <TextBlock Text="Glass strength" FontSize="12"
                                    Foreground="{StaticResource TextSecondaryBrush}" Margin="0,0,0,8"/>
@@ -1017,6 +1111,177 @@
             <Border x:Name="SettingsAnchor" Grid.Row="1"
                     VerticalAlignment="Bottom" HorizontalAlignment="Left"
                     Width="1" Height="1" Margin="100,0,0,0"/>
+
+            <!-- ═══════════════════════════════════════════
+                 FULLSCREEN NOW PLAYING
+            ════════════════════════════════════════════ -->
+            <Grid Grid.Row="0" Grid.RowSpan="3" Panel.ZIndex="150"
+                  Visibility="{Binding IsFullscreen, Converter={StaticResource BoolToVis}}">
+
+                <!-- Opaque base so the app behind never shows through -->
+                <Border Background="#0B0B0F"/>
+
+                <!-- Animated accent background -->
+                <Border x:Name="FsAnimBg"
+                        Visibility="{Binding FullscreenBackground, Converter={StaticResource NavToVis}, ConverterParameter=Animated}"/>
+
+                <!-- Blurred cover background -->
+                <Grid Visibility="{Binding FullscreenBackground, Converter={StaticResource NavToVis}, ConverterParameter=BlurredCover}">
+                    <Image Source="{Binding PlayerVM.CurrentTrack.ThumbnailUrl}"
+                           Stretch="UniformToFill">
+                        <Image.Effect>
+                            <BlurEffect Radius="80" KernelType="Gaussian"/>
+                        </Image.Effect>
+                    </Image>
+                    <Border Background="#A6000000"/>
+                </Grid>
+
+                <!-- Contrast scrim -->
+                <Border Background="#40000000"/>
+
+                <!-- Close button -->
+                <Button Content="⤡" FontSize="20"
+                        Style="{StaticResource IconButtonStyle}"
+                        ToolTip="Exit fullscreen (Esc)"
+                        Command="{Binding ToggleFullscreenCommand}"
+                        Foreground="{StaticResource TextPrimaryBrush}"
+                        HorizontalAlignment="Right" VerticalAlignment="Top"
+                        Width="44" Height="44" Margin="0,12,16,0"/>
+
+                <!-- Center content -->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center"
+                            MaxWidth="760">
+                    <Border Width="300" Height="300" CornerRadius="18"
+                            ClipToBounds="True" HorizontalAlignment="Center">
+                        <Border.Effect>
+                            <DropShadowEffect BlurRadius="55" ShadowDepth="0" Opacity="0.65"/>
+                        </Border.Effect>
+                        <Image Source="{Binding PlayerVM.CurrentTrack.ThumbnailUrl}"
+                               Stretch="UniformToFill"/>
+                    </Border>
+
+                    <TextBlock Text="{Binding PlayerVM.CurrentTrack.Title, FallbackValue=''}"
+                               Foreground="{StaticResource TextPrimaryBrush}"
+                               FontSize="28" FontWeight="Bold"
+                               TextAlignment="Center" TextTrimming="CharacterEllipsis"
+                               Margin="0,28,0,4"/>
+                    <TextBlock Text="{Binding PlayerVM.CurrentTrack.Artist, FallbackValue=''}"
+                               Foreground="{StaticResource TextSecondaryBrush}"
+                               FontSize="15" TextAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+
+                    <TextBlock Text="Analyzing track…" FontSize="11"
+                               HorizontalAlignment="Center" Margin="0,8,0,0"
+                               Visibility="{Binding PlayerVM.IsAnalyzing, Converter={StaticResource BoolToVis}}"
+                               Foreground="{Binding AccentColor, Converter={StaticResource StrToBrush}}"/>
+
+                    <!-- Waveform seek bar -->
+                    <Grid x:Name="WaveArea" Width="640" Height="92"
+                          Margin="0,30,0,8" Background="Transparent" Cursor="Hand"
+                          MouseLeftButtonDown="Wave_Mouse" MouseMove="Wave_Mouse">
+                        <ItemsControl x:Name="WaveBase"
+                                      ItemsSource="{Binding PlayerVM.Waveform}"
+                                      IsHitTestVisible="False">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Rectangle Width="4" RadiusX="2" RadiusY="2"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Height="{Binding Converter={StaticResource WaveH}}"
+                                               Fill="#3DFFFFFF"/>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border HorizontalAlignment="Left" ClipToBounds="True"
+                                IsHitTestVisible="False">
+                            <Border.Width>
+                                <MultiBinding Converter="{StaticResource FracW}">
+                                    <Binding Path="PlayerVM.Progress"/>
+                                    <Binding Path="ActualWidth" ElementName="WaveBase"/>
+                                </MultiBinding>
+                            </Border.Width>
+                            <ItemsControl ItemsSource="{Binding PlayerVM.Waveform}"
+                                          Width="{Binding ActualWidth, ElementName=WaveBase}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate><UniformGrid Rows="1"/></ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Rectangle Width="4" RadiusX="2" RadiusY="2"
+                                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                   Height="{Binding Converter={StaticResource WaveH}}"
+                                                   Fill="{Binding DataContext.AccentColor,
+                                                       RelativeSource={RelativeSource AncestorType=Window},
+                                                       Converter={StaticResource StrToBrush}}"/>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Border>
+                    </Grid>
+
+                    <Grid Width="640">
+                        <TextBlock Text="{Binding PlayerVM.CurrentTimeText}"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   FontSize="11" HorizontalAlignment="Left"/>
+                        <TextBlock Text="{Binding PlayerVM.DurationText}"
+                                   Foreground="{StaticResource TextSecondaryBrush}"
+                                   FontSize="11" HorizontalAlignment="Right"/>
+                    </Grid>
+
+                    <!-- Transport -->
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
+                                Margin="0,26,0,0">
+                        <Button FontSize="17" Content="&#xE8B1;" ToolTip="Shuffle"
+                                FontFamily="Segoe MDL2 Assets"
+                                Command="{Binding QueueVM.ToggleShuffleCommand}"
+                                VerticalAlignment="Center" Margin="0,0,10,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PlayerButtonStyle}">
+                                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding QueueVM.Shuffle}" Value="True">
+                                            <Setter Property="Foreground" Value="{Binding AccentColor, Converter={StaticResource StrToBrush}}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                        <Button Content="◀◀" Style="{StaticResource PlayerButtonStyle}"
+                                FontSize="16" Command="{Binding PlayerVM.PreviousCommand}"/>
+                        <Button Width="64" Height="64" FontSize="24" Margin="22,0"
+                                Content="{Binding PlayerVM.IsPlaying, Converter={StaticResource PlayIconConv}}"
+                                Command="{Binding PlayerVM.PlayPauseCommand}"
+                                Style="{StaticResource PlayerButtonStyle}"
+                                Background="{Binding AccentColor, Converter={StaticResource StrToBrush}}"
+                                Foreground="#0A0A0A"/>
+                        <Button Content="▶▶" Style="{StaticResource PlayerButtonStyle}"
+                                FontSize="16" Command="{Binding PlayerVM.NextCommand}"/>
+                        <Button FontSize="17" ToolTip="Repeat"
+                                FontFamily="Segoe MDL2 Assets"
+                                Command="{Binding QueueVM.CycleRepeatCommand}"
+                                VerticalAlignment="Center" Margin="10,0,0,0">
+                            <Button.Style>
+                                <Style TargetType="Button" BasedOn="{StaticResource PlayerButtonStyle}">
+                                    <Setter Property="Content" Value="&#xE8EE;"/>
+                                    <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding QueueVM.Repeat, Converter={StaticResource NavToBool}, ConverterParameter=All}" Value="True">
+                                            <Setter Property="Foreground" Value="{Binding AccentColor, Converter={StaticResource StrToBrush}}"/>
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding QueueVM.Repeat, Converter={StaticResource NavToBool}, ConverterParameter=One}" Value="True">
+                                            <Setter Property="Content" Value="&#xE8ED;"/>
+                                            <Setter Property="Foreground" Value="{Binding AccentColor, Converter={StaticResource StrToBrush}}"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Button.Style>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
 
             <!-- Toast notification -->
             <Border Grid.Row="1"

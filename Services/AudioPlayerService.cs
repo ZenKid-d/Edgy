@@ -1,4 +1,5 @@
 using NAudio.Wave;
+using NAudio.Wave.SampleProviders;
 
 namespace Edgy.Services;
 
@@ -15,6 +16,8 @@ public class AudioPlayerService : IDisposable
     public event Action<double>? PositionChanged;
     public event Action<PlayerState>? StateChanged;
     public event Action? TrackEnded;
+    // Live audio peak level (0..1) for the audio-reactive visuals.
+    public event Action<float>? LevelChanged;
 
     public PlayerState State { get; private set; } = PlayerState.Stopped;
     public double Duration => _reader?.TotalTime.TotalSeconds ?? 0;
@@ -40,9 +43,22 @@ public class AudioPlayerService : IDisposable
             _intentionalStop = false;
 
             _reader = new MediaFoundationReader(url);
+
+            // Tap the stream for live peak metering (drives the fullscreen
+            // audio-reactive background) while passing audio through unchanged.
+            var sample = _reader.ToSampleProvider();
+            var notify = Math.Max(256, sample.WaveFormat.SampleRate / 30);
+            var meter = new MeteringSampleProvider(sample, notify);
+            meter.StreamVolume += (_, e) =>
+            {
+                float lvl = 0f;
+                foreach (var v in e.MaxSampleValues) lvl = Math.Max(lvl, v);
+                LevelChanged?.Invoke(lvl);
+            };
+
             _waveOut = new WaveOutEvent();
             _waveOut.Volume = _volume;
-            _waveOut.Init(_reader);
+            _waveOut.Init(meter);
             _waveOut.PlaybackStopped += OnPlaybackStopped;
             _waveOut.Play();
         });
@@ -103,6 +119,7 @@ public class AudioPlayerService : IDisposable
         _waveOut = null;
         _reader?.Dispose();
         _reader = null;
+        LevelChanged?.Invoke(0f);
     }
 
     private void StartTimer()

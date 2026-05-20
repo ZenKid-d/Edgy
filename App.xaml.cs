@@ -21,7 +21,7 @@ public partial class App : Application
 
         var searchVM = new SearchViewModel(ytDlp, db);
         var playerVM = new PlayerViewModel(audio, ytDlp, db);
-        var queueVM = new QueueViewModel();
+        var queueVM = new QueueViewModel(db);
         var libraryVM = new LibraryViewModel(library);
 
         var mainVM = new MainViewModel(searchVM, playerVM, queueVM, libraryVM, db, thumbnails, colorService);

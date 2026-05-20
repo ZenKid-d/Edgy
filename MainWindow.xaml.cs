@@ -2,6 +2,7 @@
 using System.ComponentModel;
 using System.Threading.Tasks;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -17,7 +18,124 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        PreviewKeyDown += MainWindow_PreviewKeyDown;
         _ = InitWebPlayerAsync();
+    }
+
+    private void MainWindow_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && _vm is { IsFullscreen: true })
+        {
+            _vm.IsFullscreen = false;
+            e.Handled = true;
+        }
+    }
+
+    private void Wave_Mouse(object sender, MouseEventArgs e)
+    {
+        if (_vm?.PlayerVM == null || e.LeftButton != MouseButtonState.Pressed) return;
+        var w = WaveArea.ActualWidth;
+        if (w <= 0) return;
+        var frac = Math.Clamp(e.GetPosition(WaveArea).X / w, 0, 1);
+        _vm.PlayerVM.Progress = frac;
+    }
+
+    private SolidColorBrush? _dotBrush;
+    private System.Windows.Threading.DispatcherTimer? _fsTimer;
+    private double _pulseCur;
+    private double _webPhase;
+
+    private void ApplyFullscreenBg()
+    {
+        if (_vm == null) return;
+
+        // Tear down any previous composition.
+        _fsTimer?.Stop();
+        _fsTimer = null;
+        _dotBrush = null;
+        FsAnimBg.Child = null;
+
+        if (!_vm.IsFullscreen || _vm.FullscreenBackground != "Animated")
+            return;
+
+        // Pitch-black backdrop; the dot grid sits on top of it.
+        FsAnimBg.Background = new SolidColorBrush(Hex("#050507"));
+
+        // Tiled dot grid: one small ellipse repeated every PITCH px in both
+        // axes via a DrawingBrush. Each dot's colour is a single shared
+        // SolidColorBrush we recolour each tick (black → white on the beat).
+        const double pitch = 26;
+        const double radius = 1.8;
+        _dotBrush = new SolidColorBrush(Colors.Black);
+
+        var dot = new GeometryDrawing(
+            _dotBrush, null,
+            new EllipseGeometry(new System.Windows.Point(pitch / 2, pitch / 2), radius, radius));
+
+        var tile = new DrawingBrush(dot)
+        {
+            TileMode = TileMode.Tile,
+            Stretch = Stretch.None,
+            ViewboxUnits = BrushMappingMode.Absolute,
+            Viewbox = new System.Windows.Rect(0, 0, pitch, pitch),
+            ViewportUnits = BrushMappingMode.Absolute,
+            Viewport = new System.Windows.Rect(0, 0, pitch, pitch)
+        };
+
+        FsAnimBg.Child = new System.Windows.Shapes.Rectangle { Fill = tile };
+
+        _pulseCur = 0;
+        _fsTimer = new System.Windows.Threading.DispatcherTimer
+        { Interval = TimeSpan.FromMilliseconds(40) };
+        _fsTimer.Tick += FsPulseTick;
+        _fsTimer.Start();
+
+        // Reflect the current play/pause state immediately.
+        SetFsPaused(!_vm.PlayerVM.IsPlaying);
+    }
+
+    private void SetFsPaused(bool paused)
+    {
+        if (paused)
+        {
+            _fsTimer?.Stop();
+            _pulseCur = 0;
+            if (_dotBrush != null) _dotBrush.Color = Colors.Black;
+        }
+        else _fsTimer?.Start();
+    }
+
+    private void FsPulseTick(object? sender, EventArgs e)
+    {
+        if (_vm == null || _dotBrush == null) return;
+        var pvm = _vm.PlayerVM;
+
+        double level;
+        if (pvm.IsWebPlayback)
+        {
+            // No audio samples from the web player → synthesise a ~2 Hz beat.
+            if (pvm.IsPlaying)
+            {
+                _webPhase += 0.10;
+                var beat = Math.Pow(Math.Max(0, Math.Sin(_webPhase)), 8); // sharp pulse
+                level = 0.15 + beat * 0.85;
+            }
+            else level = 0;
+        }
+        else
+        {
+            // Prefer the precomputed envelope (exact beats, no output-latency
+            // jitter); fall back to the live meter until analysis is ready.
+            var precomp = pvm.GetAnalysisLevel();
+            level = precomp >= 0 ? precomp : pvm.AudioLevel;
+        }
+
+        // Snap-to-peak on the beat, smooth decay between → flashes, not flicker.
+        var k = level > _pulseCur ? 0.85 : 0.07;
+        _pulseCur += (level - _pulseCur) * k;
+
+        var b = (byte)Math.Round(Math.Clamp(_pulseCur, 0, 1) * 255);
+        _dotBrush.Color = Color.FromRgb(b, b, b);
     }
 
     private bool _webReady;
@@ -122,6 +240,8 @@ function jsVol(v){{ w.setVolume(v*100); }}
         if (e.PropertyName is nameof(PlayerViewModel.IsWebPlayback)
                             or nameof(PlayerViewModel.WebPlaybackUrl))
             ApplyWebPlayback();
+        else if (e.PropertyName == nameof(PlayerViewModel.IsPlaying) && _vm != null && _dotBrush != null)
+            SetFsPaused(!_vm.PlayerVM.IsPlaying);
     }
 
     private async void OnWebControl(string cmd)
@@ -195,6 +315,10 @@ function jsVol(v){{ w.setVolume(v*100); }}
                 case nameof(MainViewModel.DynamicBackgroundEnabled):
                 case nameof(MainViewModel.DynamicIntensity):
                     AnimateBackground(vm.DominantColor);
+                    break;
+                case nameof(MainViewModel.IsFullscreen):
+                case nameof(MainViewModel.FullscreenBackground):
+                    ApplyFullscreenBg();
                     break;
             }
         };

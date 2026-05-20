@@ -83,7 +83,8 @@ public partial class LibraryViewModel : ObservableObject
     private void CreatePlaylist()
     {
         var name = NewPlaylistName?.Trim();
-        if (string.IsNullOrEmpty(name)) return;
+        if (string.IsNullOrEmpty(name))
+            name = $"Playlist {_data.Playlists.Count + 1}";
 
         var p = new Playlist { Id = _data.NextPlaylistId++, Name = name };
         _data.Playlists.Add(p);

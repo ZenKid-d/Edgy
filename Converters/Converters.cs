@@ -87,6 +87,31 @@ public class ProgressToSecondsConverter : IMultiValueConverter
         throw new NotImplementedException();
 }
 
+// 0..1 waveform value → pixel bar height.
+public class WaveHeightConverter : IValueConverter
+{
+    public object Convert(object value, Type t, object p, CultureInfo c)
+    {
+        var v = value is double d ? d : 0.3;
+        return 6.0 + v * 78.0;
+    }
+    public object ConvertBack(object value, Type t, object p, CultureInfo c) =>
+        throw new NotImplementedException();
+}
+
+// [progress 0..1, totalWidth] → width of the played (accent) portion.
+public class FractionToWidthConverter : IMultiValueConverter
+{
+    public object Convert(object[] values, Type t, object p, CultureInfo c)
+    {
+        if (values.Length >= 2 && values[0] is double frac && values[1] is double w)
+            return Math.Max(0, Math.Min(1, frac)) * w;
+        return 0.0;
+    }
+    public object[] ConvertBack(object value, Type[] t, object p, CultureInfo c) =>
+        throw new NotImplementedException();
+}
+
 public class ColorToBrushConverter : IValueConverter
 {
     public object Convert(object value, Type t, object p, CultureInfo c) =>

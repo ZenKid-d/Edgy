@@ -101,6 +101,9 @@ public class DatabaseService
                 case "UiRadius" when double.TryParse(val, System.Globalization.NumberStyles.Float, ci, out var r):
                     settings.UiRadius = r; break;
                 case "SearchSource": settings.SearchSource = val; break;
+                case "FullscreenBackground": settings.FullscreenBackground = val; break;
+                case "Shuffle": settings.Shuffle = val == "1" || val == "True"; break;
+                case "Repeat": settings.Repeat = val; break;
             }
         }
         return settings;

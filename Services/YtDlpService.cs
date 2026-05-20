@@ -395,7 +395,7 @@ public class YtDlpService
     }
 
     // Last error line from yt-dlp, trimmed for display in a toast.
-    private static string ShortError(string stderr)
+    private static string ShortError(string? stderr)
     {
         if (string.IsNullOrWhiteSpace(stderr)) return "unknown error";
         var line = stderr

@@ -32,6 +32,11 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private double _glassStrength = 0.5;
     [ObservableProperty] private double _uiRadius = 16;
 
+    [ObservableProperty] private bool _isFullscreen;
+    [ObservableProperty] private string _fullscreenBackground = "Animated";
+
+    public string[] FullscreenBackgrounds { get; } = ["Animated", "BlurredCover"];
+
     public string[] BackgroundThemes { get; } =
         ["Midnight", "Pure Black", "Charcoal", "Deep Blue", "Plum", "Forest"];
 
@@ -74,6 +79,10 @@ public partial class MainViewModel : ObservableObject
         DynamicIntensity = settings.DynamicIntensity;
         GlassStrength = settings.GlassStrength;
         UiRadius = settings.UiRadius;
+        FullscreenBackground = settings.FullscreenBackground;
+        QueueVM.Shuffle = settings.Shuffle;
+        if (Enum.TryParse<RepeatMode>(settings.Repeat, out var rep))
+            QueueVM.Repeat = rep;
         if (Enum.TryParse<MusicSource>(settings.SearchSource, out var src))
             SearchVM.Source = src;
     }
@@ -93,9 +102,34 @@ public partial class MainViewModel : ObservableObject
     partial void OnUiRadiusChanged(double value) =>
         _ = _db.SaveSettingAsync("UiRadius", value.ToString("F1", CultureInfo.InvariantCulture));
 
+    partial void OnFullscreenBackgroundChanged(string value) =>
+        _ = _db.SaveSettingAsync("FullscreenBackground", value);
+
+    [RelayCommand]
+    private void ToggleFullscreen()
+    {
+        if (PlayerVM.CurrentTrack == null && !IsFullscreen) return;
+        IsFullscreen = !IsFullscreen;
+    }
+
+    [RelayCommand]
+    private void SetFullscreenBackground(string mode) => FullscreenBackground = mode;
+
     private void OnTrackSelected(Track track)
     {
-        QueueVM.Enqueue(track, playNow: true);
+        // Queue the whole list the track came from so Next/Previous work.
+        System.Collections.Generic.IList<Track>? list =
+            SearchVM.SearchResults.Contains(track) ? SearchVM.SearchResults :
+            LibraryVM.Liked.Contains(track) ? LibraryVM.Liked :
+            (LibraryVM.SelectedPlaylist?.Tracks.Contains(track) ?? false)
+                ? LibraryVM.SelectedPlaylist!.Tracks :
+            History.Contains(track) ? History :
+            null;
+
+        if (list is { Count: > 0 })
+            QueueVM.SetQueue(list, track);
+        else
+            QueueVM.Enqueue(track, playNow: true);
     }
 
     private async void OnTrackChanged(Track track)

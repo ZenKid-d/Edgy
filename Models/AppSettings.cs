@@ -12,4 +12,11 @@ public class AppSettings
     public double UiRadius { get; set; } = 16;
 
     public string SearchSource { get; set; } = "YouTube";
+
+    // Fullscreen now-playing background: "Animated" (accent gradient) or
+    // "BlurredCover" (the track artwork blurred to fill the screen).
+    public string FullscreenBackground { get; set; } = "Animated";
+
+    public bool Shuffle { get; set; }
+    public string Repeat { get; set; } = "Off"; // Off | All | One
 }

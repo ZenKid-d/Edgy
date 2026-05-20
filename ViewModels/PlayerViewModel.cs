@@ -17,6 +17,29 @@ public partial class PlayerViewModel : ObservableObject
     private CancellationTokenSource? _playCts;
 
     [ObservableProperty] private Track? _currentTrack;
+    // Pseudo-waveform (bar heights 0..1) for the fullscreen seek bar,
+    // generated deterministically per track so it's stable across seeks.
+    [ObservableProperty] private double[] _waveform = GenerateWaveform(null);
+
+    partial void OnCurrentTrackChanged(Track? value) => Waveform = GenerateWaveform(value);
+
+    private static double[] GenerateWaveform(Track? track)
+    {
+        const int bars = 90;
+        var result = new double[bars];
+        var seed = track?.Id is { Length: > 0 } id ? id.GetHashCode() : 12345;
+        var rnd = new Random(seed);
+        double level = 0.5;
+        for (var i = 0; i < bars; i++)
+        {
+            // Smooth random walk + a gentle arch so it reads like a real track.
+            level += (rnd.NextDouble() - 0.5) * 0.5;
+            level = Math.Clamp(level, 0.12, 1.0);
+            var arch = Math.Sin(Math.PI * i / bars) * 0.35 + 0.55;
+            result[i] = Math.Clamp((level * 0.6 + arch * 0.6) * (0.75 + rnd.NextDouble() * 0.4), 0.1, 1.0);
+        }
+        return result;
+    }
     [ObservableProperty] private bool _isPlaying;
     [ObservableProperty] private double _progress;
     [ObservableProperty] private string _currentTimeText = "0:00";
@@ -31,6 +54,14 @@ public partial class PlayerViewModel : ObservableObject
     [ObservableProperty] private bool _isWebPlayback;
     [ObservableProperty] private string _webPlaybackUrl = string.Empty;
 
+    // Smoothed live audio level (0..1) for the audio-reactive background.
+    [ObservableProperty] private double _audioLevel;
+    [ObservableProperty] private bool _isAnalyzing;
+
+    private readonly TrackAnalysisService _analyzer = new();
+    private CancellationTokenSource? _analysisCts;
+    private float[]? _analysis;
+
     public event Action<Track>? TrackChanged;
     public event Func<Track?>? NextRequested;
     public event Func<Track?>? PreviousRequested;
@@ -44,6 +75,65 @@ public partial class PlayerViewModel : ObservableObject
         _player.PositionChanged += OnPositionChanged;
         _player.StateChanged += OnStateChanged;
         _player.TrackEnded += OnTrackEnded;
+        _player.LevelChanged += OnLevelChanged;
+    }
+
+    // Classic onset detector: when a fast follower of the signal jumps above
+    // a slow follower (the running average), that's a beat. Loud masters
+    // saturate the raw peak, so we work with the *difference* between trackers
+    // — that spikes on every kick / snare regardless of overall loudness.
+    private double _avgFast, _avgSlow;
+
+    private void OnLevelChanged(float peak)
+    {
+        double lvl = peak;
+        _avgFast += (lvl - _avgFast) * 0.32;
+        _avgSlow += (lvl - _avgSlow) * 0.012;
+
+        var transient = Math.Max(0, _avgFast - _avgSlow);
+        var reactive = Math.Clamp(transient * 6.5, 0, 1);
+
+        Application.Current?.Dispatcher.BeginInvoke(() => AudioLevel = reactive);
+    }
+
+    // Returns the precomputed envelope level at the current playback position,
+    // or -1 if no analysis is available (track not yet analysed / web playback).
+    public double GetAnalysisLevel()
+    {
+        var env = _analysis;
+        if (env == null || env.Length == 0) return -1;
+        var pos = _player.CurrentPosition;
+        var idx = (int)Math.Round(pos * _analyzer.FramesPerSecond);
+        if (idx < 0) idx = 0;
+        if (idx >= env.Length) idx = env.Length - 1;
+        return env[idx];
+    }
+
+    private void StartAnalysis(string uri)
+    {
+        _analysisCts?.Cancel();
+        var cts = new CancellationTokenSource();
+        _analysisCts = cts;
+        _analysis = null;
+        IsAnalyzing = true;
+
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var env = await _analyzer.AnalyzeAsync(uri, cts.Token);
+                if (!cts.IsCancellationRequested && env.Length > 0)
+                    _analysis = env;
+            }
+            catch { /* offline analysis failed → live meter is still used */ }
+            finally
+            {
+                Application.Current?.Dispatcher.BeginInvoke(() =>
+                {
+                    if (!cts.IsCancellationRequested) IsAnalyzing = false;
+                });
+            }
+        });
     }
 
     public async Task PlayTrackAsync(Track track)
@@ -84,6 +174,10 @@ public partial class PlayerViewModel : ObservableObject
             CurrentTrack = track;
             await _player.PlayAsync(streamUrl);
 
+            // Decode the stream in parallel to build an exact beat envelope
+            // for the visualisation (independent of audio-output latency).
+            StartAnalysis(streamUrl);
+
             // A newer request arrived while we were starting — stop this one so they don't overlap.
             if (token.IsCancellationRequested)
             {
@@ -107,6 +201,9 @@ public partial class PlayerViewModel : ObservableObject
             // Can't stream it ourselves — hand off to SoundCloud's official
             // embedded player, which legitimately handles the DRM.
             _player.Stop();
+            _analysisCts?.Cancel();
+            _analysis = null;
+            IsAnalyzing = false;
             IsPlaying = false;
             IsBuffering = false;
             CurrentTrack = track;
