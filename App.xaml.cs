@@ -24,7 +24,7 @@ public partial class App : Application
         var queueVM = new QueueViewModel(db);
         var libraryVM = new LibraryViewModel(library);
 
-        var mainVM = new MainViewModel(searchVM, playerVM, queueVM, libraryVM, db, thumbnails, colorService);
+        var mainVM = new MainViewModel(searchVM, playerVM, queueVM, libraryVM, db, thumbnails, colorService, ytDlp);
 
         var window = new MainWindow { DataContext = mainVM };
         window.Show();

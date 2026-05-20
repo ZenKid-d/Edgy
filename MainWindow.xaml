@@ -621,6 +621,7 @@
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
                             <TextBox Grid.Column="0" Style="{StaticResource SearchBoxStyle}"
                                      Height="38" VerticalContentAlignment="Center" FontSize="13"
@@ -635,6 +636,12 @@
                                     Background="{Binding AccentColor, Converter={StaticResource StrToBrush}}"
                                     Foreground="#0A0A0A" FontWeight="SemiBold" FontSize="13"
                                     Height="38" Padding="18,0"/>
+                            <Button Grid.Column="2" Margin="8,0,0,0" Content="Import from Yandex"
+                                    Command="{Binding OpenYandexImportCommand}"
+                                    Style="{StaticResource FlatButtonStyle}"
+                                    Background="{DynamicResource GlassBrush}"
+                                    Foreground="{StaticResource TextPrimaryBrush}"
+                                    FontSize="13" Height="38" Padding="14,0"/>
                         </Grid>
 
                         <Grid Grid.Row="2" Margin="24,0,24,16">

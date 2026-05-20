@@ -1,0 +1,211 @@
+<Window x:Class="Edgy.Views.YandexImportDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:conv="clr-namespace:Edgy.Converters"
+        Title="Import from Яндекс Музыка"
+        Height="600" Width="520"
+        WindowStartupLocation="CenterOwner"
+        Background="#0E1018">
+    <Window.Resources>
+        <conv:BoolToVisibilityConverter x:Key="BoolToVis"/>
+        <conv:InverseBoolToVisibilityConverter x:Key="InvBoolToVis"/>
+    </Window.Resources>
+
+    <Grid Margin="22">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <StackPanel Grid.Row="0" Margin="0,0,0,14">
+            <TextBlock Text="Import from Яндекс Музыка"
+                       Foreground="White" FontSize="18" FontWeight="SemiBold"/>
+            <TextBlock Text="{Binding Status}" Foreground="#A8B0BE"
+                       FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap"/>
+        </StackPanel>
+
+        <!-- ─── Sign-in pane ─── -->
+        <Grid Grid.Row="1"
+              Visibility="{Binding IsAuthenticated, Converter={StaticResource InvBoolToVis}}">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <TextBlock Text="Sign in with your Яндекс account"
+                           Foreground="#E6E8EE" FontSize="14"
+                           HorizontalAlignment="Center" Margin="0,0,0,16"/>
+                <Button Content="Sign in with Yandex"
+                        Padding="22,10" FontSize="13"
+                        Command="{Binding SignInCommand}"
+                        Background="#FFCC00" Foreground="#0E1018"
+                        BorderThickness="0" Cursor="Hand"
+                        HorizontalAlignment="Center"/>
+                <TextBlock Foreground="#7E8696" FontSize="11"
+                           Margin="0,12,0,0" MaxWidth="360"
+                           TextAlignment="Center" TextWrapping="Wrap"
+                           Text="Edgy reads only your own likes and playlists. The token is stored encrypted on this PC."/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ─── Picker / progress / summary ─── -->
+        <Grid Grid.Row="1"
+              Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVis}}">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="*"/>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="Auto"/>
+            </Grid.RowDefinitions>
+
+            <!-- Items list (visible until import starts) -->
+            <Border Grid.Row="0" BorderThickness="1" BorderBrush="#252836"
+                    CornerRadius="8" Padding="2"
+                    Visibility="{Binding IsImporting, Converter={StaticResource InvBoolToVis}}">
+                <ListBox ItemsSource="{Binding Items}" Background="Transparent"
+                         BorderThickness="0" Foreground="#E6E8EE"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="Padding" Value="4"/>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid Margin="6,4">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <CheckBox Grid.Column="0"
+                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                          VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Grid.Column="1" Text="{Binding Name}"
+                                           Foreground="#E6E8EE" FontSize="13"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Grid.Column="2"
+                                           Text="{Binding Count, StringFormat='{}{0} tracks'}"
+                                           Foreground="#7E8696" FontSize="11"
+                                           VerticalAlignment="Center"/>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+
+            <!-- Progress (visible during import) -->
+            <StackPanel Grid.Row="0" VerticalAlignment="Center"
+                        Visibility="{Binding IsImporting, Converter={StaticResource BoolToVis}}">
+                <ProgressBar Height="6" Margin="0,0,0,10"
+                             Maximum="{Binding Total}" Value="{Binding Progress}"
+                             Background="#252836" Foreground="#FFCC00"
+                             BorderThickness="0"/>
+                <TextBlock HorizontalAlignment="Center"
+                           Foreground="#A8B0BE" FontSize="12">
+                    <Run Text="{Binding Progress, Mode=OneWay}"/>
+                    <Run Text=" / "/>
+                    <Run Text="{Binding Total, Mode=OneWay}"/>
+                </TextBlock>
+                <TextBlock Text="{Binding CurrentTrack}"
+                           HorizontalAlignment="Center" Margin="0,6,0,0"
+                           Foreground="#E6E8EE" FontSize="12"
+                           TextTrimming="CharacterEllipsis" MaxWidth="420"/>
+            </StackPanel>
+
+            <!-- Unmatched log row (shown once at least one is reported) -->
+            <Grid Grid.Row="1" Margin="0,12,0,0"
+                  Visibility="{Binding IsDone, Converter={StaticResource BoolToVis}}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock Grid.Column="0" Foreground="#A8B0BE" FontSize="12"
+                           VerticalAlignment="Center">
+                    <Run Text="Matched "/>
+                    <Run Text="{Binding MatchedCount, Mode=OneWay}"/>
+                    <Run Text=" / "/>
+                    <Run Text="{Binding Total, Mode=OneWay}"/>
+                    <Run Text=". "/>
+                    <Run Text="{Binding UnmatchedCount, Mode=OneWay}"/>
+                    <Run Text=" unmatched."/>
+                </TextBlock>
+                <Button Grid.Column="1" Content="Copy unmatched"
+                        Command="{Binding CopyUnmatchedCommand}"
+                        Padding="10,5" Margin="6,0,0,0"
+                        Background="#252836" Foreground="#E6E8EE"
+                        BorderThickness="0" Cursor="Hand"/>
+            </Grid>
+
+            <Border Grid.Row="2" Margin="0,8,0,0"
+                    BorderThickness="1" BorderBrush="#252836" CornerRadius="6"
+                    Visibility="{Binding IsDone, Converter={StaticResource BoolToVis}}"
+                    MaxHeight="120">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding UnmatchedLog}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}"
+                                           Foreground="#FF9090" FontSize="11"
+                                           Margin="8,2"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- Footer buttons -->
+        <Grid Grid.Row="2" Margin="0,16,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Button Grid.Column="0" Content="Sign out"
+                    Command="{Binding SignOutCommand}"
+                    Padding="10,6"
+                    Visibility="{Binding IsAuthenticated, Converter={StaticResource BoolToVis}}"
+                    Background="Transparent" Foreground="#A8B0BE"
+                    BorderThickness="0" Cursor="Hand"/>
+
+            <Button Grid.Column="2" Content="Cancel"
+                    Padding="12,6" Margin="0,0,8,0"
+                    Command="{Binding CancelCommand}"
+                    Background="#252836" Foreground="#E6E8EE"
+                    BorderThickness="0" Cursor="Hand"
+                    Visibility="{Binding IsImporting, Converter={StaticResource BoolToVis}}"/>
+
+            <Button Grid.Column="3" Content="Import selected"
+                    Padding="16,7"
+                    Command="{Binding StartImportCommand}"
+                    Background="#FFCC00" Foreground="#0E1018"
+                    FontWeight="SemiBold" BorderThickness="0" Cursor="Hand">
+                <Button.Style>
+                    <Style TargetType="Button">
+                        <Setter Property="Visibility" Value="Visible"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsAuthenticated}" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsImporting}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding IsDone}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
+
+            <Button Grid.Column="3" Content="Close"
+                    Padding="16,7"
+                    Click="Close_Click"
+                    Background="#FFCC00" Foreground="#0E1018"
+                    FontWeight="SemiBold" BorderThickness="0" Cursor="Hand"
+                    Visibility="{Binding IsDone, Converter={StaticResource BoolToVis}}"/>
+        </Grid>
+    </Grid>
+</Window>

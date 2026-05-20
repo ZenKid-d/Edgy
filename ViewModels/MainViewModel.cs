@@ -42,6 +42,8 @@ public partial class MainViewModel : ObservableObject
 
     public ObservableCollection<Track> History { get; } = [];
 
+    private readonly YtDlpService _ytDlp;
+
     public MainViewModel(
         SearchViewModel searchVM,
         PlayerViewModel playerVM,
@@ -49,7 +51,8 @@ public partial class MainViewModel : ObservableObject
         LibraryViewModel libraryVM,
         DatabaseService db,
         ThumbnailService thumbnails,
-        DominantColorService colorService)
+        DominantColorService colorService,
+        YtDlpService ytDlp)
     {
         SearchVM = searchVM;
         PlayerVM = playerVM;
@@ -58,6 +61,7 @@ public partial class MainViewModel : ObservableObject
         _db = db;
         _thumbnails = thumbnails;
         _colorService = colorService;
+        _ytDlp = ytDlp;
 
         SearchVM.TrackSelected += OnTrackSelected;
         LibraryVM.PlayRequested += OnTrackSelected;
@@ -137,6 +141,19 @@ public partial class MainViewModel : ObservableObject
         LibraryVM.SetCurrentTrack(track);
         var bmp = await _thumbnails.GetAsync(track.ThumbnailUrl);
         DominantColor = _colorService.GetDominantColor(bmp);
+    }
+
+    [RelayCommand]
+    private void OpenYandexImport()
+    {
+        var yandex = new YandexMusicService();
+        var matcher = new YandexImportMatcher(_ytDlp);
+        var importVM = new YandexImportViewModel(yandex, matcher, LibraryVM);
+        var dlg = new Edgy.Views.YandexImportDialog(importVM)
+        {
+            Owner = System.Windows.Application.Current?.MainWindow
+        };
+        dlg.ShowDialog();
     }
 
     [RelayCommand]

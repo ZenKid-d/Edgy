@@ -38,6 +38,63 @@ public partial class LibraryViewModel : ObservableObject
 
     private void Persist() => _store.Save(_data);
 
+    // Persisted Яндекс Музыка OAuth token. Setter writes through to the
+    // encrypted library file.
+    public string? YandexToken
+    {
+        get => _data.YandexToken;
+        set
+        {
+            if (_data.YandexToken == value) return;
+            _data.YandexToken = value;
+            Persist();
+        }
+    }
+
+    // Bulk-add the result of a Yandex Music import: new liked tracks at the
+    // top of Liked (deduped), each Yandex playlist as a new Edgy playlist
+    // (with name-collision suffixing). A single Persist() at the end keeps
+    // the disk I/O down.
+    public void ImportFromYandex(
+        IEnumerable<Track> liked,
+        IEnumerable<(string Name, IEnumerable<Track> Tracks)> playlists)
+    {
+        foreach (var t in liked)
+        {
+            if (_data.Liked.Any(x => Same(x, t))) continue;
+            _data.Liked.Insert(0, t);
+            Liked.Insert(0, t);
+        }
+
+        foreach (var (name, tracks) in playlists)
+        {
+            var finalName = MakeUniqueName(name);
+            var p = new Playlist { Id = _data.NextPlaylistId++, Name = finalName };
+            foreach (var t in tracks)
+            {
+                if (p.Tracks.Any(x => Same(x, t))) continue;
+                p.Tracks.Add(t);
+            }
+            _data.Playlists.Add(p);
+            Playlists.Add(p);
+        }
+
+        Persist();
+    }
+
+    private string MakeUniqueName(string desired)
+    {
+        if (!_data.Playlists.Any(p => p.Name == desired)) return desired;
+        var withSuffix = $"{desired} (Yandex)";
+        if (!_data.Playlists.Any(p => p.Name == withSuffix)) return withSuffix;
+        for (var i = 2; i < 1000; i++)
+        {
+            var n = $"{desired} (Yandex {i})";
+            if (!_data.Playlists.Any(p => p.Name == n)) return n;
+        }
+        return $"{desired} (Yandex {Guid.NewGuid():N})";
+    }
+
     // Called by MainViewModel when the now-playing track changes so the
     // heart in the player bar reflects the right state.
     public void SetCurrentTrack(Track? track)
